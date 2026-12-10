@@ -86,7 +86,7 @@ def write_run_env(settings: Settings, keys: tuple[str, ...] = RUN_ENV_DEFAULT_KE
     dest = settings.root / ".secret" / "run.env"
     dest.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"export {k}={json.dumps(v)}" for k, v in chosen.items()]  # shell-sourceable, quoted
-    dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    dest.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")  # files run on Linux: never CRLF
     return {"ok": True, "path": str(dest), "keys": sorted(chosen), "missing": missing}
 
 
@@ -120,5 +120,5 @@ def write_rclone_conf(settings: Settings) -> dict:
         return {"ok": False, "error": f"missing {missing}: run `python -m expro.drive_login` first"}
     dest = settings.root / ".secret" / "rclone.conf"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(rclone_conf_text(client, token), encoding="utf-8")
+    dest.write_text(rclone_conf_text(client, token), encoding="utf-8", newline="\n")
     return {"ok": True, "path": str(dest)}

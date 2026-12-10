@@ -53,3 +53,14 @@ def test_run_env_only_chosen_keys(tmp_path, monkeypatch):
     text = (tmp_path / ".secret" / "run.env").read_text()
     assert r["keys"] == ["GITHUB_TOKEN", "WANDB_API_KEY"] and r["missing"] == ["WANDB_ENTITY"]
     assert "KAGGLE" not in text and 'export GITHUB_TOKEN="g h\\"x"' in text
+
+
+def test_generated_runtime_files_have_no_crlf(tmp_path):
+    from expro.colab_push import write_run_env
+    from expro.config import get_settings
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / ".env").write_bytes(b"GITHUB_TOKEN=abc\r\nWANDB_API_KEY=w\r\n")
+    write_run_env(get_settings(tmp_path), ("GITHUB_TOKEN", "WANDB_API_KEY"))
+    assert b"\r" not in (tmp_path / ".secret" / "run.env").read_bytes()
