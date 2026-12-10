@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from aiaun_mcp.kaggle_ops import classify_kernel_failure
+from expro.kaggle_ops import classify_kernel_failure
 
 
 _E1_LOG = """

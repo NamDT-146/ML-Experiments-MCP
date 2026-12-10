@@ -17,6 +17,23 @@ _SECRET_NAMES = (
 )
 
 
+ENV_PREFIXES = ("EXPRO_", "AIAUN_")  # AIAUN_* kept as a fallback from the old name
+
+
+def env_setting(name: str, default: str = "") -> str:
+    """Read EXPRO_<name>, falling back to the legacy AIAUN_<name>."""
+    for prefix in ENV_PREFIXES:
+        val = os.environ.get(prefix + name, "").strip()
+        if val:
+            return val
+    return default
+
+
+def is_tool_setting(key: str) -> bool:
+    """True for expro's own settings (never packed into kernel env datasets)."""
+    return any(key.startswith(p) for p in ENV_PREFIXES)
+
+
 def repo_root() -> Path:
     here = Path(__file__).resolve()
     for parent in here.parents:
@@ -25,8 +42,40 @@ def repo_root() -> Path:
     return here.parents[2]
 
 
+def expro_home() -> Path:
+    """Account-wide state shared by every project: run registry, cost ledger.
+
+    EXPRO_HOME, default ~/.expro. It is account-wide on purpose: Colab's
+    list_runtimes shows every runtime of the account, so a per-project
+    registry would flag another project's runtime as an orphan.
+    """
+    home = os.environ.get("EXPRO_HOME", "").strip()
+    return Path(home).expanduser().resolve() if home else Path.home() / ".expro"
+
+
+def project_home() -> Path:
+    """This project's private folder: .env, .env.*, envs/, .secret/, .kaggle_work/.
+
+    EXPRO_PROJECT_DIR names the project (e.g. H:/Dev/Lab/VLA); its `.expro`
+    subfolder is used when present, else the project folder itself.
+    Without EXPRO_PROJECT_DIR, the expro checkout is used (the old behaviour).
+    """
+    proj = os.environ.get("EXPRO_PROJECT_DIR", "").strip()
+    if not proj:
+        return repo_root()
+    base = Path(proj).expanduser().resolve()
+    private = base / ".expro"
+    return private if private.is_dir() else base
+
+
+def project_dir() -> Path:
+    """The project folder itself (where configs live), not its private .expro folder."""
+    proj = os.environ.get("EXPRO_PROJECT_DIR", "").strip()
+    return Path(proj).expanduser().resolve() if proj else repo_root()
+
+
 def load_env(root: Path | None = None) -> Path:
-    root = root or repo_root()
+    root = root or project_home()
     env_path = root / ".env"
     if env_path.is_file():
         load_dotenv(env_path, override=False)
@@ -93,7 +142,7 @@ class Settings:
     def kaggle_owner(self) -> str:
         if self.owner_mode == "org":
             if not self.kaggle_org:
-                raise ConfigError("AIAUN_OWNER_MODE=org requires KAGGLE_ORG")
+                raise ConfigError("EXPRO_OWNER_MODE=org requires KAGGLE_ORG")
             return self.kaggle_org
         if not self.kaggle_username:
             raise ConfigError("KAGGLE_USERNAME is required")
@@ -171,7 +220,7 @@ class Settings:
         if not ((sa and sa.is_file()) or (tok and tok.is_file())):
             raise ConfigError(
                 "Drive needs GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON and/or a user OAuth token "
-                "(run: python -m aiaun_mcp.drive_login)"
+                "(run: python -m expro.drive_login)"
             )
 
 
@@ -181,9 +230,9 @@ class ConfigError(RuntimeError):
 
 def get_settings(root: Path | None = None) -> Settings:
     root = load_env(root)
-    mode = os.environ.get("AIAUN_OWNER_MODE", DEFAULT_MODE).strip().lower() or DEFAULT_MODE
+    mode = env_setting("OWNER_MODE", DEFAULT_MODE).lower() or DEFAULT_MODE
     if mode not in {"personal", "org"}:
-        raise ConfigError("AIAUN_OWNER_MODE must be 'personal' or 'org'")
+        raise ConfigError("EXPRO_OWNER_MODE must be 'personal' or 'org'")
     return Settings(
         root=root,
         owner_mode=mode,

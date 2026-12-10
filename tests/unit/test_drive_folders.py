@@ -1,4 +1,4 @@
-from aiaun_mcp.drive_ops import run_folder_name, sanitize_folder_name
+from expro.drive_ops import run_folder_name, sanitize_folder_name
 
 
 def test_sanitize_folder_name():

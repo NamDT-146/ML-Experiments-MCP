@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from aiaun_mcp.drive_login import is_headless
+from expro.drive_login import is_headless
 
 
 def test_is_headless_ssh(monkeypatch):
@@ -15,7 +15,7 @@ def test_is_headless_linux_no_display(monkeypatch):
     monkeypatch.delenv("AIAUN_DRIVE_OAUTH_MODE", raising=False)
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-    monkeypatch.setattr("aiaun_mcp.drive_login.sys.platform", "linux")
+    monkeypatch.setattr("expro.drive_login.sys.platform", "linux")
     assert is_headless() is True
 
 

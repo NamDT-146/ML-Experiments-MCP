@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from aiaun_mcp.runtime_env import (
+from expro.runtime_env import (
     KERNEL_ENV_LOADER,
     _encode_value,
     build_env_file,
@@ -190,23 +190,23 @@ def test_kernel_env_loader_compiles():
 
 
 def test_kernel_env_loader_no_secrets():
-    from aiaun_mcp.templates import kernel_source_has_secrets
+    from expro.templates import kernel_source_has_secrets
 
     assert not kernel_source_has_secrets(KERNEL_ENV_LOADER)
 
 
 def test_kernel_env_loader_in_smoke_script():
-    from aiaun_mcp.templates import smoke_script
+    from expro.templates import smoke_script
 
     src = smoke_script(dataset_slug="namdtgk14/test")
-    assert "_load_aiaun_env" in src
-    assert "AIAUN_ENV loaded" in src
+    assert "_load_expro_env" in src
+    assert "EXPRO_ENV loaded" in src
     compile(src, "<smoke>", "exec")
 
 
 def test_kernel_env_loader_in_resnet50_script():
-    from aiaun_mcp.templates import resnet50_smoke_script
+    from expro.templates import resnet50_smoke_script
 
     src = resnet50_smoke_script(dataset_slug="namdtgk14/test")
-    assert "_load_aiaun_env" in src
+    assert "_load_expro_env" in src
     compile(src, "<resnet50>", "exec")

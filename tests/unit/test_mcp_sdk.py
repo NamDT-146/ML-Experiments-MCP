@@ -5,8 +5,8 @@ def test_official_mcp_package_importable():
     import mcp
     from mcp.server.mcpserver import MCPServer
 
-    from aiaun_mcp.server import app
+    from expro.server import app
 
     assert isinstance(app, MCPServer)
-    assert app.name == "aiaun"
+    assert app.name == "expro"
     assert getattr(mcp, "__file__", None)

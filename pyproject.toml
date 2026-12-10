@@ -3,13 +3,14 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aiaun-mcp"
-version = "0.1.0"
-description = "Local-light MCP orchestrator for Kaggle experiments"
+name = "expro-mcp"
+version = "0.2.0"
+description = "expro: local-light MCP for Kaggle and Colab experiments (W&B, Google Drive)"
 requires-python = ">=3.10"
 dependencies = [
   "mcp>=2.1.0",
-  "kaggle>=1.6.0",
+  "kaggle>=2.2.5",
+  "six",  # kaggle 2.2.5 imports six without declaring it
   "python-dotenv>=1.0.0",
   "google-api-python-client>=2.100.0",
   "google-auth>=2.23.0",
@@ -20,7 +21,8 @@ dependencies = [
 dev = ["pytest>=7.0"]
 
 [project.scripts]
-aiaun-mcp = "aiaun_mcp.server:main"
+expro-mcp = "expro.server:main"
+expro = "expro.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -28,6 +30,9 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-  "live: hits Kaggle/Drive network; requires AIAUN_LIVE_TEST=1",
+  "live: hits Kaggle/Drive network; requires EXPRO_LIVE_TEST=1",
 ]
 pythonpath = ["src"]
+
+[tool.setuptools.package-data]
+expro = ["data/*.json"]

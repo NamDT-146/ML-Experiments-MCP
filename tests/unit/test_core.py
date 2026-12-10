@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from aiaun_mcp.config import ConfigError, get_settings, redact
-from aiaun_mcp.experiment import resolve_experiment_request
-from aiaun_mcp.fsutil import inspect_local_dir, list_repo_configs, write_dataset_metadata, write_kernel_metadata
-from aiaun_mcp.synthetic import generate_synthetic_color_cls
-from aiaun_mcp.templates import kernel_source_has_secrets, resnet50_smoke_script, smoke_script
+from expro.config import ConfigError, get_settings, redact
+from expro.experiment import resolve_experiment_request
+from expro.fsutil import inspect_local_dir, list_repo_configs, write_dataset_metadata, write_kernel_metadata
+from expro.synthetic import generate_synthetic_color_cls
+from expro.templates import kernel_source_has_secrets, resnet50_smoke_script, smoke_script
 
 
 def test_redact_hides_token(monkeypatch):
@@ -174,7 +174,7 @@ def test_tracking_links_wandb_override(monkeypatch, tmp_path):
 
 
 def test_list_repo_configs():
-    from aiaun_mcp.config import repo_root
+    from expro.config import repo_root
 
     root = repo_root()
     cfgs = list_repo_configs(root)

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from aiaun_mcp.runtime_env import KERNEL_ENV_LOADER
+from expro.runtime_env import KERNEL_ENV_LOADER
 
-# Inlined on Kaggle (no aiaun_mcp import). Placeholders: {kernel_slug}
+# Inlined on Kaggle (no expro import). Placeholders: {kernel_slug}
 KERNEL_DRIVE_HELPER = r'''
 def get_or_create_experiment_folder(drive_service, parent_id, folder_name):
     name = "".join(c if c.isalnum() or c in "-_." else "_" for c in str(folder_name).strip()) or "run"
@@ -37,7 +37,7 @@ def get_or_create_experiment_folder(drive_service, parent_id, folder_name):
 
 def drive_push(folder_files):
     import json as _djson, os as _dos
-    # Prefer os.environ (set by _load_aiaun_env), fall back to User Secrets
+    # Prefer os.environ (set by _load_expro_env), fall back to User Secrets
     sa_raw = _dos.environ.get("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON", "")
     root_id = _dos.environ.get("GOOGLE_DRIVE_FOLDER_ID", "")
     if not sa_raw or not root_id:
@@ -90,7 +90,7 @@ def drive_push(folder_files):
 '''
 
 
-SMOKE_SCRIPT = r'''# AiAuN synthetic color-class smoke. No secrets in this file.
+SMOKE_SCRIPT = r'''# expro synthetic color-class smoke. No secrets in this file.
 # Attach dataset: {dataset_slug}
 # Expects labels.csv with columns: file,label  and PPM images in the same folder.
 
@@ -186,11 +186,11 @@ def _fill_script(src: str, *, dataset_slug: str, kernel_slug: str) -> str:
     )
 
 
-def smoke_script(*, dataset_slug: str, kernel_slug: str = "aiaun-color-smoke") -> str:
+def smoke_script(*, dataset_slug: str, kernel_slug: str = "expro-color-smoke") -> str:
     return _fill_script(SMOKE_SCRIPT, dataset_slug=dataset_slug, kernel_slug=kernel_slug)
 
 
-RESNET50_SMOKE_SCRIPT = r'''# AiAuN ResNet50 GPU smoke on synthetic color-cls. No secrets in this file.
+RESNET50_SMOKE_SCRIPT = r'''# expro ResNet50 GPU smoke on synthetic color-cls. No secrets in this file.
 # Attach dataset: {dataset_slug}
 # Accelerator: GPU T4 (machine_shape NvidiaTeslaT4). P100 sm_60 cannot run current Kaggle torch.
 
@@ -207,7 +207,7 @@ from pathlib import Path
 
 def _ensure_cuda_torch() -> None:
     """Kaggle default GPU is often P100 (sm_60). Image torch is sm_70+ only."""
-    if os.environ.get("AIAUN_TORCH_FIXED") == "1":
+    if os.environ.get("EXPRO_TORCH_FIXED") == "1":
         return
     import torch
     name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
@@ -237,7 +237,7 @@ def _ensure_cuda_torch() -> None:
                 "https://download.pytorch.org/whl/cu118",
             ]
         )
-        os.environ["AIAUN_TORCH_FIXED"] = "1"
+        os.environ["EXPRO_TORCH_FIXED"] = "1"
         os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
@@ -413,7 +413,7 @@ print("DONE", flush=True)
 
 
 def resnet50_smoke_script(
-    *, dataset_slug: str, kernel_slug: str = "aiaun-resnet50-gpu-smoke"
+    *, dataset_slug: str, kernel_slug: str = "expro-resnet50-gpu-smoke"
 ) -> str:
     return _fill_script(RESNET50_SMOKE_SCRIPT, dataset_slug=dataset_slug, kernel_slug=kernel_slug)
 
@@ -432,26 +432,41 @@ def kernel_source_has_secrets(source: str) -> bool:
     return any(n in lowered for n in needles)
 
 
-RUN_KAGGLE_EXPERIMENT_PROMPT = """You orchestrate experiments via the aiaun MCP tools.
+SERVER_INSTRUCTIONS = """expro runs ML experiments on Kaggle (and plans/records Colab runs).
+- Never put tokens or service-account JSON in kernel source; secrets reach kernels through a private
+  expro-run-env dataset (runtime_env_dataset_push) or Kaggle User Secrets (run_mode=draft).
+- Check kaggle_quota before GPU/TPU pushes; at most 2 GPU batch sessions run per account.
+- A push only means submitted. Poll kaggle_kernel_status and read kaggle_kernel_logs (live, with a cursor);
+  COMPLETE can still hide a crash.
+- Always show the user the tracking links returned by the tools.
+"""
 
-User intent: run a training setting on Kaggle (example: semi-mask2former coco teacher-student).
+
+RUN_KAGGLE_EXPERIMENT_PROMPT = """You orchestrate experiments via the expro MCP tools.
+
+User intent: run a training setting on Kaggle.
 
 Rules:
 1. Ask for anything missing. Required: data_dir_or_kaggle_slug, code_version, config_path.
    Call resolve_experiment_request first. If missing is non-empty, ask the user; do not invent values.
 2. If several YAML configs match the setting, call list_repo_configs and list candidates; ask which file.
 3. inspect_local_dir for a local data path. Prefer an existing Kaggle slug over upload.
-4. kaggle_dataset_check. Upload with kaggle_dataset_push only if missing and the user confirmed. No AiAuN size cap.
+4. kaggle_dataset_check. Upload with kaggle_dataset_push only if missing and the user confirmed.
+   Wait until kaggle_dataset_check says ready=true before attaching a new dataset or version.
 5. Never paste GITHUB_TOKEN, WANDB_API_KEY, or the Drive service-account JSON into kernel source.
-   Kernels must read Kaggle User Secrets: GITHUB_TOKEN, WANDB_API_KEY, GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON,
-   GOOGLE_DRIVE_FOLDER_ID. After training, upload /kaggle/working/artifacts to Drive (Shared Drive folder).
-6. kaggle_kernel_push then poll kaggle_kernel_status / kaggle_kernel_logs. One tool call must not block for hours.
-   After push/status, ALWAYS paste tracking.kaggle_kernel, tracking.wandb_project, and tracking.drive_folder for the user.
-   Call experiment_tracking_links if those fields are missing.
-7. Optional backup on the MCP host (SSH, no browser): kaggle_kernel_output_to_drive after the kernel finishes.
-8. Personal vs org: tools use AIAUN_OWNER_MODE from .env. Do not switch silently.
+   Pack them with list_runtime_env_files + runtime_env_dataset_push and attach the returned slug,
+   or push with run_mode=draft and attach User Secrets in the Kaggle UI.
+6. preflight_experiment, then kaggle_quota for GPU/TPU, then kaggle_kernel_push with an explicit machine_shape.
+   Use the kernel_slug from the push response. Give long runs a timeout_s: there is no API cancel.
+7. Poll kaggle_kernel_status and kaggle_kernel_logs (pass next_cursor back as cursor). No call blocks for long.
+   After push/status, ALWAYS show tracking.kaggle_kernel, tracking.wandb_project and tracking.drive_folder.
+8. On ERROR (or COMPLETE with a suspicious log): classify_kernel_failure on the log lines; fetch files with
+   kaggle_kernel_output once the status is terminal.
+9. Optional backup on the MCP host: kaggle_kernel_output_to_drive, only when the user asks.
+10. Personal vs org: tools use EXPRO_OWNER_MODE from .env. Do not switch silently.
 
-For GPU ResNet50 smoke on the synthetic color dataset, use aiaun_resnet50_gpu_smoke_script and kaggle_kernel_push with enable_gpu=true (T4 via machine_shape). Still not a full COCO Mask2Former train.
+For a GPU smoke test on the synthetic color dataset, use kaggle_resnet50_smoke_script and push it with
+machine_shape=NvidiaTeslaT4.
 """
 
 

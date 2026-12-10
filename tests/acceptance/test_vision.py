@@ -4,11 +4,11 @@ import json
 
 import pytest
 
-from aiaun_mcp.config import ConfigError, get_settings
-from aiaun_mcp.experiment import resolve_experiment_request
-from aiaun_mcp.fsutil import inspect_local_dir
-from aiaun_mcp.synthetic import generate_synthetic_color_cls
-from aiaun_mcp.templates import kernel_source_has_secrets, smoke_script
+from expro.config import ConfigError, get_settings
+from expro.experiment import resolve_experiment_request
+from expro.fsutil import inspect_local_dir
+from expro.synthetic import generate_synthetic_color_cls
+from expro.templates import kernel_source_has_secrets, smoke_script
 
 live = pytest.mark.live
 
@@ -21,7 +21,7 @@ def test_a1_incomplete_request_asks():
 
 
 def test_a4_smoke_script_metadata(tmp_path):
-    from aiaun_mcp.fsutil import write_kernel_metadata
+    from expro.fsutil import write_kernel_metadata
 
     src = smoke_script(dataset_slug="namdtgk14/aiaun-synthetic-color-cls")
     assert kernel_source_has_secrets(src) is False
@@ -49,7 +49,7 @@ def test_a6_missing_token(monkeypatch, tmp_path):
 
 @live
 def test_a2_a3_dataset_check_push():
-    from aiaun_mcp.kaggle_ops import dataset_exists, dataset_push
+    from expro.kaggle_ops import dataset_exists, dataset_push
 
     settings = get_settings()
     settings.require_kaggle()
@@ -66,7 +66,7 @@ def test_a2_a3_dataset_check_push():
 
 @live
 def test_a4_a5_kernel_push_status():
-    from aiaun_mcp.kaggle_ops import kernel_logs, kernel_push, kernel_status
+    from expro.kaggle_ops import kernel_logs, kernel_push, kernel_status
 
     settings = get_settings()
     slug = f"{settings.kaggle_owner}/aiaun-synthetic-color-cls"
@@ -94,7 +94,7 @@ def test_a7_wandb_documented_not_embedded():
 
 @live
 def test_a8_drive_folder_and_upload(tmp_path):
-    from aiaun_mcp.drive_ops import folder_info, upload_file
+    from expro.drive_ops import folder_info, upload_file
 
     settings = get_settings()
     info = folder_info(settings)
@@ -105,6 +105,6 @@ def test_a8_drive_folder_and_upload(tmp_path):
     if not up.get("ok") and "storageQuotaExceeded" in str(up.get("error", "")):
         pytest.skip(
             "SA cannot write to My Drive. Use a Shared Drive folder or "
-            "python -m aiaun_mcp.drive_login after adding .secret/gdrive-oauth-client.json"
+            "python -m expro.drive_login after adding .secret/gdrive-oauth-client.json"
         )
     assert up.get("ok"), up

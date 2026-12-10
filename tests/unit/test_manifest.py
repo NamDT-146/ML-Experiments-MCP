@@ -4,7 +4,7 @@ import json
 import time
 from pathlib import Path
 
-from aiaun_mcp.fsutil import content_hash, write_aiaun_manifest, write_kernel_metadata
+from expro.fsutil import content_hash, write_manifest, write_kernel_metadata
 
 
 def test_content_hash_deterministic(tmp_path):
@@ -24,15 +24,15 @@ def test_content_hash_changes_on_new_file(tmp_path):
     assert h1 != h2
 
 
-def test_write_aiaun_manifest(tmp_path):
+def test_write_manifest(tmp_path):
     (tmp_path / "data.csv").write_text("a,b\n1,2")
-    path = write_aiaun_manifest(
+    path = write_manifest(
         tmp_path,
         required_paths=["data.csv", "labels.csv"],
         git_sha="abc123",
         source_dir="/local/source",
     )
-    assert path.name == "aiaun_manifest.json"
+    assert path.name == "expro_manifest.json"
     manifest = json.loads(path.read_text())
     assert manifest["git_sha"] == "abc123"
     assert "data.csv" in manifest["required_paths"]
@@ -41,10 +41,10 @@ def test_write_aiaun_manifest(tmp_path):
 
 
 def test_manifest_excluded_from_hash(tmp_path):
-    """aiaun_manifest.json must not affect the content_hash (circular)."""
+    """expro_manifest.json must not affect the content_hash (circular)."""
     (tmp_path / "a.txt").write_text("x")
     h1 = content_hash(tmp_path)
-    write_aiaun_manifest(tmp_path)
+    write_manifest(tmp_path)
     h2 = content_hash(tmp_path)
     assert h1 == h2
 
@@ -73,38 +73,133 @@ def test_machine_shape_absent_when_cpu(tmp_path):
     assert "machine_shape" not in meta
 
 
-def test_kernel_push_draft_does_not_call_kaggle(tmp_path, monkeypatch):
-    """run_mode=draft must write files but not push to Kaggle."""
-    from aiaun_mcp.config import get_settings
-    import os
+def test_tpu_shape_sets_enable_tpu(tmp_path):
+    write_kernel_metadata(tmp_path, owner_slug="owner/slug", title="T", machine_shape="TpuV5E8")
+    meta = json.loads((tmp_path / "kernel-metadata.json").read_text())
+    assert meta["machine_shape"] == "TpuV5E8"
+    assert meta["enable_tpu"] is True
+    assert meta["enable_gpu"] is False
+
+
+def test_shape_without_enable_gpu_flag(tmp_path):
+    """machine_shape alone selects the accelerator (enable_gpu is deprecated)."""
+    write_kernel_metadata(tmp_path, owner_slug="owner/slug", title="T", machine_shape="NvidiaL4")
+    meta = json.loads((tmp_path / "kernel-metadata.json").read_text())
+    assert meta["machine_shape"] == "NvidiaL4"
+    assert meta["enable_gpu"] is True
+
+
+def test_machine_shape_warnings():
+    from expro.fsutil import machine_shape_warnings
+
+    assert machine_shape_warnings("NvidiaTeslaT4") == []
+    assert "retired" in machine_shape_warnings("NvidiaTeslaP100")[0]
+    assert "not a known" in machine_shape_warnings("NvidiaTeslaT4Highmem")[0]
+
+
+def _settings(tmp_path, monkeypatch):
+    from expro.config import get_settings
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
-    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs").mkdir(exist_ok=True)
     monkeypatch.setenv("KAGGLE_USERNAME", "namdtgk14")
     monkeypatch.setenv("KAGGLE_API_TOKEN", "tok")
+    return get_settings(tmp_path)
 
-    push_called = []
 
-    def fake_push(work_dir):
-        push_called.append(work_dir)
+class _FakeResp:
+    def __init__(self, ref="", url="", error=None, version_number=3, invalid_dataset_sources=()):
+        self.ref = ref
+        self.url = url
+        self.error = error
+        self.version_number = version_number
+        self.invalid_dataset_sources = list(invalid_dataset_sources)
 
-    from aiaun_mcp import kaggle_ops
 
-    monkeypatch.setattr(kaggle_ops, "build_api", lambda s: type("A", (), {"kernels_push": fake_push})())
+def _fake_api(calls, resp):
+    class A:
+        def kernels_push(self, folder, timeout=None, acc=None, no_run=False):
+            calls.append({"folder": folder, "timeout": timeout, "acc": acc, "no_run": no_run})
+            return resp
 
-    settings = get_settings(tmp_path)
+    return A()
+
+
+def test_kernel_push_local_does_not_call_kaggle(tmp_path, monkeypatch):
+    from expro import kaggle_ops
+
+    calls = []
+    monkeypatch.setattr(kaggle_ops, "build_api", lambda s: _fake_api(calls, _FakeResp()))
     result = kaggle_ops.kernel_push(
-        settings,
+        _settings(tmp_path, monkeypatch),
         kernel_slug="owner/test-kernel",
         script_content="print('hi')",
         dataset_slugs=[],
-        title="Test",
-        run_mode="draft",
+        title="Test Kernel",
+        run_mode="local",
     )
-    assert result["run_mode"] == "draft"
+    assert result["ok"] is True and result["run_mode"] == "local"
+    assert calls == []
+    assert (Path(result["work_dir"]) / "script.py").read_text() == "print('hi')"
+
+
+def test_kernel_push_draft_is_real_kaggle_draft(tmp_path, monkeypatch):
+    """run_mode=draft saves on Kaggle without running (no_run=True) and returns Kaggle's ref."""
+    from expro import kaggle_ops
+
+    calls = []
+    resp = _FakeResp(ref="/code/owner/real-slug", url="https://www.kaggle.com/code/owner/real-slug")
+    resp.ref = "owner/real-slug"
+    monkeypatch.setattr(kaggle_ops, "build_api", lambda s: _fake_api(calls, resp))
+    result = kaggle_ops.kernel_push(
+        _settings(tmp_path, monkeypatch),
+        kernel_slug="owner/requested",
+        script_content="print('hi')",
+        dataset_slugs=[],
+        title="Some Other Title",
+        machine_shape="NvidiaTeslaT4",
+        run_mode="draft",
+        timeout_s=600,
+    )
     assert result["ok"] is True
-    assert push_called == []  # kernels_push never called
-    assert "draft" in result["note"].lower()
-    assert "work_dir" in result
-    script_file = Path(result["work_dir"]) / "script.py"
-    assert script_file.read_text() == "print('hi')"
+    assert calls[0]["no_run"] is True
+    assert calls[0]["acc"] == "NvidiaTeslaT4"
+    assert calls[0]["timeout"] == "600"
+    assert result["kernel_slug"] == "owner/real-slug"
+    assert result["requested_slug"] == "owner/requested"
+    assert result["version_number"] == 3
+    assert any("slug" in w for w in result["warnings"])  # title does not match requested slug
+
+
+def test_kernel_push_error_is_reported(tmp_path, monkeypatch):
+    from expro import kaggle_ops
+
+    calls = []
+    resp = _FakeResp(error="Maximum batch GPU session count of 2 reached")
+    monkeypatch.setattr(kaggle_ops, "build_api", lambda s: _fake_api(calls, resp))
+    result = kaggle_ops.kernel_push(
+        _settings(tmp_path, monkeypatch),
+        kernel_slug="owner/k",
+        script_content="x=1",
+        dataset_slugs=[],
+        title="k",
+        machine_shape="NvidiaTeslaT4",
+    )
+    assert result["ok"] is False
+    assert "2 GPU batch sessions" in result["error"]
+
+
+def test_kernel_push_reports_dropped_sources(tmp_path, monkeypatch):
+    from expro import kaggle_ops
+
+    resp = _FakeResp(ref="owner/k", invalid_dataset_sources=["owner/missing-ds"])
+    monkeypatch.setattr(kaggle_ops, "build_api", lambda s: _fake_api([], resp))
+    result = kaggle_ops.kernel_push(
+        _settings(tmp_path, monkeypatch),
+        kernel_slug="owner/k",
+        script_content="x=1",
+        dataset_slugs=["owner/missing-ds"],
+        title="k",
+    )
+    assert result["ok"] is True
+    assert any("owner/missing-ds" in w for w in result["warnings"])

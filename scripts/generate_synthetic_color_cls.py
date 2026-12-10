@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from aiaun_mcp.config import get_settings
-from aiaun_mcp.synthetic import generate_synthetic_color_cls
+from expro.config import get_settings
+from expro.synthetic import generate_synthetic_color_cls
 
 
 def main() -> None:

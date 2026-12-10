@@ -1,16 +1,17 @@
 """
-Build and push a tiny private Kaggle dataset containing aiaun.env so
+Build and push a tiny private Kaggle dataset containing expro.env so
 kernel API auto-runs can authenticate without UI User Secrets.
 
 Supports multiple local dotenv files (default .env plus .env.* / envs/*.env).
 Host MCP still boots from default .env; only the kernel pack switches source.
 
-aiaun.env format: KEY=VALUE one per line.
+expro.env format: KEY=VALUE one per line.
 Multi-line values (e.g. SA JSON) are stored as KEY_B64=<base64>.
 
 KERNEL_ENV_LOADER is a snippet inlined into kernel scripts. It runs first,
-loading env vars from /kaggle/input/**/aiaun.env, then falls back to
-UserSecretsClient for any key still missing.
+loading env vars from /kaggle/input/**/expro.env (or the old aiaun.env from
+packs made before the rename), then falls back to UserSecretsClient for any
+key still missing.
 """
 from __future__ import annotations
 
@@ -23,8 +24,11 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-ENV_DATASET_SLUG_SUFFIX = "aiaun-run-env"
-ENV_FILE_NAME = "aiaun.env"
+from expro.config import is_tool_setting
+
+ENV_DATASET_SLUG_SUFFIX = "expro-run-env"
+ENV_FILE_NAME = "expro.env"
+LEGACY_ENV_FILE_NAME = "aiaun.env"  # packs made before the rename; the kernel loader still reads it
 
 # Keys always considered when packing from process env / settings
 _ENV_KEYS = [
@@ -43,6 +47,8 @@ _HOST_ONLY_KEYS = frozenset(
         "KAGGLE_USERNAME",
         "KAGGLE_ORG",
         "AIAUN_OWNER_MODE",
+        "EXPRO_OWNER_MODE",
+        "EXPRO_HOME",
     }
 )
 
@@ -90,7 +96,7 @@ def list_runtime_env_files(root: Path | None = None) -> dict[str, Any]:
     Discover dotenv files under repo root (paths only, no values).
     Includes .env, .env.* (except .env.example), and envs/*.env.
     """
-    from aiaun_mcp.config import repo_root
+    from expro.config import repo_root
 
     root = (root or repo_root()).resolve()
     found: list[Path] = []
@@ -202,7 +208,7 @@ def build_env_pack(
         path = resolve_env_file_path(Path(settings.root), env_file)
         file_vals = parse_env_file(path)
         for key, val in file_vals.items():
-            if key in _HOST_ONLY_KEYS or key.startswith("AIAUN_"):
+            if key in _HOST_ONLY_KEYS or is_tool_setting(key):
                 continue
             pack[key] = val
     else:
@@ -226,7 +232,7 @@ def build_env_pack(
             v = str(val).strip()
             if not k or not v:
                 continue
-            if k in _HOST_ONLY_KEYS or k.startswith("AIAUN_"):
+            if k in _HOST_ONLY_KEYS or is_tool_setting(k):
                 continue
             pack[k] = v
 
@@ -235,8 +241,8 @@ def build_env_pack(
 
 
 def build_env_file(pack: dict[str, str]) -> str:
-    """Serialize pack to aiaun.env string."""
-    lines = ["# AiAuN runtime env — auto-generated; keep this dataset private"]
+    """Serialize pack to expro.env string."""
+    lines = ["# expro runtime env — auto-generated; keep this dataset private"]
     for key in sorted(pack.keys()):
         val = pack[key]
         suffix, encoded = _encode_value(val)
@@ -248,21 +254,38 @@ def _safe_effective(pack: dict[str, str]) -> dict[str, str]:
     return {k: pack[k] for k in _SAFE_RESPONSE_KEYS if k in pack and pack[k]}
 
 
+def env_dataset_slug(owner: str, pack_name: str = "") -> str:
+    """{owner}/expro-run-env, or {owner}/expro-run-env-<pack_name> for a separate pack.
+
+    Separate packs stop two runs that use different env files from overwriting
+    each other's secrets dataset.
+    """
+    slug = ENV_DATASET_SLUG_SUFFIX
+    name = "".join(c if c.isalnum() else "-" for c in (pack_name or "").strip().lower()).strip("-")
+    while "--" in name:
+        name = name.replace("--", "-")
+    if name:
+        slug = f"{slug}-{name}"[:50].rstrip("-")
+    return f"{owner}/{slug}"
+
+
 def runtime_env_dataset_push(
     settings,
     *,
     env_file: str = "",
     overrides: dict[str, str] | None = None,
+    pack_name: str = "",
 ) -> dict:
     """
-    Serialize secrets to aiaun.env and push as private dataset {owner}/aiaun-run-env.
+    Serialize secrets to expro.env and push as private dataset {owner}/expro-run-env[-<pack_name>].
 
-    env_file: optional path under repo root (e.g. .env.coco). Empty = host .env defaults.
+    env_file: optional path under the project home (e.g. .env.coco). Empty = host .env defaults.
     overrides: optional KEY→VALUE patches applied after the file (any non-host keys).
+    pack_name: optional; gives this pack its own dataset instead of the shared one.
     """
-    from aiaun_mcp.config import redact
-    from aiaun_mcp.fsutil import write_dataset_metadata
-    from aiaun_mcp.kaggle_ops import build_api, dataset_exists
+    from expro.config import redact
+    from expro.fsutil import write_dataset_metadata
+    from expro.kaggle_ops import build_api, dataset_exists
 
     settings.require_kaggle()
     env_file = (env_file or "").strip()
@@ -281,17 +304,17 @@ def runtime_env_dataset_push(
             ),
         }
 
-    dataset_slug = f"{settings.kaggle_owner}/{ENV_DATASET_SLUG_SUFFIX}"
+    dataset_slug = env_dataset_slug(settings.kaggle_owner, pack_name)
     env_text = build_env_file(pack)
     used_file = env_file or ".env"
 
-    with tempfile.TemporaryDirectory(prefix="aiaun_env_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="expro_env_") as tmp:
         tmp_path = Path(tmp)
         (tmp_path / ENV_FILE_NAME).write_text(env_text, encoding="utf-8")
         write_dataset_metadata(
             tmp_path,
             owner_slug=dataset_slug,
-            title="AiAuN runtime env (private — auto-generated)",
+            title=f"expro runtime env {pack_name or ''} (private, auto-generated)".replace("  ", " "),
             licenses=[{"name": "other"}],
         )
         meta_path = tmp_path / "dataset-metadata.json"
@@ -304,7 +327,7 @@ def runtime_env_dataset_push(
         try:
             if check.get("exists"):
                 api.dataset_create_version(
-                    str(tmp_path), "aiaun env refresh", quiet=False, dir_mode="zip"
+                    str(tmp_path), "expro env refresh", quiet=False, dir_mode="zip"
                 )
                 action = "version"
             else:
@@ -313,7 +336,7 @@ def runtime_env_dataset_push(
                     action = "create"
                 except Exception:
                     api.dataset_create_version(
-                        str(tmp_path), "aiaun env refresh", quiet=False, dir_mode="zip"
+                        str(tmp_path), "expro env refresh", quiet=False, dir_mode="zip"
                     )
                     action = "version"
         except Exception as exc:
@@ -329,7 +352,8 @@ def runtime_env_dataset_push(
         "url": f"https://www.kaggle.com/datasets/{dataset_slug}",
         "note": (
             "Attach this slug to kaggle_kernel_push dataset_slugs. "
-            "The kernel loads aiaun.env before training. "
+            "The kernel loads expro.env before training. A new dataset takes a minute "
+            "or two to become usable: check it with kaggle_dataset_check before pushing. "
             "Secrets are never printed; keep this dataset private. "
             "Use effective.WANDB_* for wandb_run_lookup / tracking links."
         ),
@@ -337,15 +361,17 @@ def runtime_env_dataset_push(
 
 
 # ---------------------------------------------------------------------------
-# Kernel-side snippet — inlined in script, no aiaun_mcp import
+# Kernel-side snippet — inlined in script, no expro import
 # ---------------------------------------------------------------------------
 KERNEL_ENV_LOADER = r'''
 import base64 as _b64, os as _os, pathlib as _pathlib
 
 
-def _load_aiaun_env() -> None:
-    """Load secrets from private aiaun.env dataset; fall back to Kaggle User Secrets."""
-    env_files = sorted(_pathlib.Path("/kaggle/input").glob("**/aiaun.env"))
+def _load_expro_env() -> None:
+    """Load secrets from the private expro.env dataset; fall back to Kaggle User Secrets."""
+    _root = _pathlib.Path("/kaggle/input")
+    # expro.env first; aiaun.env is the name used by packs made before the rename.
+    env_files = sorted(_root.glob("**/expro.env")) or sorted(_root.glob("**/aiaun.env"))
     loaded: list[str] = []
     if env_files:
         for line in env_files[0].read_text(encoding="utf-8").splitlines():
@@ -363,7 +389,7 @@ def _load_aiaun_env() -> None:
             if not _os.environ.get(k):
                 _os.environ[k] = v
                 loaded.append(k)
-        print("AIAUN_ENV loaded:", loaded, flush=True)
+        print("EXPRO_ENV loaded:", loaded, "from", env_files[0].name, flush=True)
     # Fall back to Kaggle User Secrets for any still-missing key
     _want = (
         "WANDB_API_KEY",
@@ -379,12 +405,12 @@ def _load_aiaun_env() -> None:
             for k in _missing:
                 try:
                     _os.environ.setdefault(k, _us.get_secret(k))
-                    print(f"AIAUN_ENV fallback User Secret: {k}", flush=True)
+                    print(f"EXPRO_ENV fallback User Secret: {k}", flush=True)
                 except Exception:
                     pass
         except Exception:
             pass
 
 
-_load_aiaun_env()
+_load_expro_env()
 '''

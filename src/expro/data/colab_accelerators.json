@@ -1,0 +1,17 @@
+{
+  "as_of": "2026-12-10",
+  "note": "Starting values only. cu_per_hour from third-party measurements (Colab publishes no rates) and is replaced by measured values via colab_rates_set. null = unknown: the estimate then asks for a benchmark or a measured rate. vram_gb is per device.",
+  "specs": [
+    {"spec": "CPU:NONE:STANDARD", "cu_per_hour": null, "vram_gb": 0, "rate_source": "unknown (measure)", "vram_source": "no accelerator"},
+    {"spec": "CPU:NONE:HIGHMEM", "cu_per_hour": null, "vram_gb": 0, "rate_source": "unknown (measure)", "vram_source": "no accelerator"},
+    {"spec": "GPU:T4:STANDARD", "cu_per_hour": 1.2, "vram_gb": 15.0, "rate_source": "third-party 1.15-1.76 (McCormick 2026-03, Copes 2026-11)", "vram_source": "NVIDIA T4 16 GB spec"},
+    {"spec": "GPU:T4:HIGHMEM", "cu_per_hour": 1.3, "vram_gb": 15.0, "rate_source": "third-party, assumed slightly above T4 standard", "vram_source": "NVIDIA T4 16 GB spec"},
+    {"spec": "GPU:L4:STANDARD", "cu_per_hour": 1.8, "vram_gb": 22.5, "rate_source": "third-party 1.71-1.94 (McCormick 2026-03, Copes 2026-11)", "vram_source": "NVIDIA L4 24 GB spec"},
+    {"spec": "GPU:A100:STANDARD", "cu_per_hour": 5.4, "vram_gb": 40.0, "rate_source": "third-party 5.40 for A100 40GB (McCormick 2026-03); another source says ~15", "vram_source": "third-party: 40 GB variant"},
+    {"spec": "GPU:A100:HIGHMEM", "cu_per_hour": 7.5, "vram_gb": 80.0, "rate_source": "third-party 7.52 for A100 80GB (McCormick 2026-03)", "vram_source": "third-party: 80 GB variant with high RAM"},
+    {"spec": "GPU:G4:STANDARD", "cu_per_hour": null, "vram_gb": 96.0, "rate_source": "unknown (third-party mentions 8.7-10; unverified)", "vram_source": "third-party: RTX PRO 6000 class, 96 GB"},
+    {"spec": "GPU:H100:STANDARD", "cu_per_hour": null, "vram_gb": 80.0, "rate_source": "unknown (above A100)", "vram_source": "NVIDIA H100 80 GB spec"},
+    {"spec": "TPU:V5E1:STANDARD", "cu_per_hour": null, "vram_gb": 15.75, "rate_source": "unknown (measure)", "vram_source": "measured 15.75 GiB HBM per core (VLA run1, 2025-11-21)"},
+    {"spec": "TPU:V6E1:STANDARD", "cu_per_hour": null, "vram_gb": 32.0, "rate_source": "unknown (measure)", "vram_source": "TPU v6e (Trillium) 32 GB HBM spec"}
+  ]
+}

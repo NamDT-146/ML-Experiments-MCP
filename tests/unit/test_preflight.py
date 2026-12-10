@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from aiaun_mcp.experiment import preflight_experiment, resolve_experiment_request
+from expro.experiment import preflight_experiment, resolve_experiment_request
 
 
 def _settings_stub(tmp_path, **kw):

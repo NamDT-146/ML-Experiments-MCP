@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from aiaun_mcp.config import get_settings
+from expro.config import get_settings
 
 
 def test_personal_to_org_owner(monkeypatch, tmp_path):

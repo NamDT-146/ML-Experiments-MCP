@@ -50,6 +50,46 @@ def write_dataset_metadata(
     return path
 
 
+# Kaggle accelerator names (kaggle-cli docs/kernels.md, Sep 2026). Some are
+# restricted to certain competitions or to Kaggle staff.
+KAGGLE_MACHINE_SHAPES = (
+    "NvidiaTeslaT4",  # T4 x2
+    "NvidiaL4",
+    "NvidiaL4X1",
+    "NvidiaTeslaA100",
+    "NvidiaH100",
+    "NvidiaRtxPro6000",
+    "TpuV5E8",
+    "TpuV6E8",
+)
+# Retired shapes the server silently swaps (kaggle_api_extended.py, retired-accelerator table).
+RETIRED_MACHINE_SHAPES = {
+    "NvidiaTeslaP100": "NvidiaTeslaT4",
+    "TpuV38": "TpuV5E8",
+    "Tpu1VmV38": "TpuV5E8",
+    "TpuV232": "CPU",
+    "TpuV2256": "CPU",
+}
+
+
+def resolve_machine_shape(machine_shape: str = "", enable_gpu: bool = False) -> str:
+    """Accelerator to request: the explicit shape, else T4 when a GPU is wanted, else "" (CPU)."""
+    shape = (machine_shape or "").strip()
+    if shape.lower() in {"cpu", "none"}:
+        return ""
+    return shape or ("NvidiaTeslaT4" if enable_gpu else "")
+
+
+def machine_shape_warnings(shape: str) -> list[str]:
+    if not shape:
+        return []
+    if shape in RETIRED_MACHINE_SHAPES:
+        return [f"{shape} is retired; Kaggle runs it on {RETIRED_MACHINE_SHAPES[shape]} instead"]
+    if shape not in KAGGLE_MACHINE_SHAPES:
+        return [f"{shape} is not a known Kaggle accelerator ({', '.join(KAGGLE_MACHINE_SHAPES)})"]
+    return []
+
+
 def write_kernel_metadata(
     folder: Path,
     *,
@@ -62,8 +102,15 @@ def write_kernel_metadata(
     is_private: bool = True,
     machine_shape: str = "",
 ) -> Path:
+    """Write kernel-metadata.json. The accelerator is chosen by machine_shape.
+
+    enable_gpu/enable_tpu are deprecated by Kaggle in favour of machine_shape;
+    they are still written, derived from the shape, for older servers.
+    A GPU request without a shape gets T4 (enable_gpu alone once landed on P100).
+    """
     if "/" not in owner_slug:
         raise ValueError("kernel id must be owner/slug")
+    shape = resolve_machine_shape(machine_shape, enable_gpu)
     meta = {
         "id": owner_slug,
         "title": title,
@@ -71,17 +118,15 @@ def write_kernel_metadata(
         "language": "python",
         "kernel_type": "script",
         "is_private": is_private,
-        "enable_gpu": enable_gpu,
+        "enable_gpu": shape.startswith("Nvidia"),
+        "enable_tpu": shape.startswith("Tpu"),
         "enable_internet": enable_internet,
         "dataset_sources": dataset_sources or [],
         "competition_sources": [],
         "kernel_sources": [],
     }
-    # When GPU is enabled, explicitly request T4 unless overridden.
-    # enable_gpu alone often schedules P100 (sm_60); current Kaggle PyTorch
-    # only ships sm_70+.
-    if enable_gpu:
-        meta["machine_shape"] = machine_shape.strip() or "NvidiaTeslaT4"
+    if shape:
+        meta["machine_shape"] = shape
     path = folder / "kernel-metadata.json"
     path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return path
@@ -93,21 +138,25 @@ def content_hash(folder: Path) -> str:
     entries = sorted(
         (str(p.relative_to(folder)).replace("\\", "/"), p.stat().st_size)
         for p in folder.rglob("*")
-        if p.is_file() and p.name != "aiaun_manifest.json"
+        if p.is_file() and p.name not in MANIFEST_NAMES
     )
     for name, size in entries:
         h.update(f"{name}:{size}\n".encode())
     return h.hexdigest()[:16]
 
 
-def write_aiaun_manifest(
+MANIFEST_NAME = "expro_manifest.json"
+MANIFEST_NAMES = (MANIFEST_NAME, "aiaun_manifest.json")  # old name still excluded from the hash
+
+
+def write_manifest(
     folder: Path,
     *,
     required_paths: list[str] | None = None,
     git_sha: str = "",
     source_dir: str = "",
 ) -> Path:
-    """Write aiaun_manifest.json into folder after a dataset push."""
+    """Write expro_manifest.json into a dataset folder just before it is pushed."""
     manifest = {
         "pushed_at": int(time.time()),
         "content_hash": content_hash(folder),
@@ -115,11 +164,28 @@ def write_aiaun_manifest(
         "source_dir": source_dir,
         "required_paths": required_paths or [],
     }
-    path = folder / "aiaun_manifest.json"
+    path = folder / MANIFEST_NAME
     path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return path
 
 
-def list_repo_configs(repo_root: Path, *, glob: str = "semi-mask2former/configs/**/*.yaml") -> list[str]:
-    hits = sorted(repo_root.glob(glob))
-    return [str(p.relative_to(repo_root)).replace("\\", "/") for p in hits if p.is_file()]
+def git_head(path: Path) -> str:
+    """Commit of the git checkout containing path, or "" (no git, not a repo)."""
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception:
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def list_repo_configs(base: Path, *, glob: str = "**/configs/**/*.yaml") -> list[str]:
+    """Config files under base matching glob, as base-relative posix paths."""
+    if not base.is_dir():
+        return []
+    hits = sorted(base.glob(glob))
+    return [str(p.relative_to(base)).replace("\\", "/") for p in hits if p.is_file()]
