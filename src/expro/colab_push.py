@@ -71,6 +71,25 @@ def push_file(connection_url: str, proxy_token: str, local_path: str | Path, rem
     return {"ok": True, "remote_path": str(remote), "bytes": size}
 
 
+RUN_ENV_DEFAULT_KEYS = ("WANDB_API_KEY", "WANDB_ENTITY", "WANDB_PROJECT", "GITHUB_TOKEN")
+RUN_ENV_REMOTE_PATH = "/root/.expro/run.env"
+
+
+def write_run_env(settings: Settings, keys: tuple[str, ...] = RUN_ENV_DEFAULT_KEYS, env_file: str = "") -> dict:
+    """Write <project>/.expro/.secret/run.env with only the chosen keys (values never returned)."""
+    from expro.runtime_env import parse_env_file, resolve_env_file_path
+
+    src = resolve_env_file_path(settings.root, env_file) if env_file else settings.root / ".env"
+    values = parse_env_file(src) if src.is_file() else {}
+    chosen = {k: values[k] for k in keys if values.get(k)}
+    missing = [k for k in keys if k not in chosen]
+    dest = settings.root / ".secret" / "run.env"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    lines = [f"export {k}={json.dumps(v)}" for k, v in chosen.items()]  # shell-sourceable, quoted
+    dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"ok": True, "path": str(dest), "keys": sorted(chosen), "missing": missing}
+
+
 def rclone_conf_text(client_json: Path, token_json: Path, remote: str = "gdrive") -> str:
     """rclone config for Google Drive from expro's OAuth client + user token (drive_login)."""
     client = json.loads(client_json.read_text(encoding="utf-8"))

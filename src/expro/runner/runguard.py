@@ -97,7 +97,9 @@ def sync(args, reason: str) -> str:
     results = []
     for src, sub in srcs:
         dest = args.drive_dest.rstrip("/") + ("/" + sub if sub else "")
-        cmd = ["rclone", "copy", src, dest, "--transfers", "4", "--drive-chunk-size", "128M"]
+        cmd = ["rclone", "copy", src, dest, "--transfers", "4", "--drive-chunk-size", "128M",
+               # skip checkpoints still being written (orbax/tmp dirs); they sync once renamed
+               "--exclude", "*.orbax-checkpoint-tmp*/**", "--exclude", "*.tmp", "--exclude", "*tmp-*/**"]
         if src == args.workdir and args.ckpt_dir and os.path.abspath(args.ckpt_dir).startswith(os.path.abspath(args.workdir)):
             cmd += ["--exclude", os.path.relpath(args.ckpt_dir, args.workdir) + "/**"]
         try:

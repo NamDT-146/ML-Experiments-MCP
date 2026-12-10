@@ -604,6 +604,20 @@ def colab_push_drive_access(connection_url: str, proxy_token: str) -> str:
 
 @app.tool()
 @guarded
+def colab_push_run_env(connection_url: str, proxy_token: str,
+                       keys: str = "WANDB_API_KEY,WANDB_ENTITY,WANDB_PROJECT,GITHUB_TOKEN", env_file: str = "") -> str:
+    """Send only the listed keys from the project's .env (or env_file) to /root/.expro/run.env on a runtime,
+    as shell exports (`source /root/.expro/run.env`). Values never pass through the agent."""
+    from expro.colab_push import RUN_ENV_REMOTE_PATH, push_file, write_run_env
+
+    wanted = tuple(k.strip() for k in keys.split(",") if k.strip())
+    made = write_run_env(get_settings(), wanted, env_file)
+    pushed = push_file(connection_url, proxy_token, made["path"], RUN_ENV_REMOTE_PATH)
+    return _json({**pushed, "keys": made["keys"], "missing": made["missing"]})
+
+
+@app.tool()
+@guarded
 def runs_reconcile(live_runtimes_json: str, stall_minutes: float = 20) -> str:
     """
     Stale-run check. Pass the colab MCP list_runtimes output (connection tokens are dropped, never stored).

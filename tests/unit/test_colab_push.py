@@ -40,3 +40,16 @@ def test_push_creates_parents_then_file(tmp_path, monkeypatch):
     assert r["ok"] is True
     assert calls == [("root/.config", "directory"), ("root/.config/rclone", "directory"),
                      ("root/.config/rclone/rclone.conf", "file")]
+
+
+def test_run_env_only_chosen_keys(tmp_path, monkeypatch):
+    from expro.colab_push import write_run_env
+    from expro.config import get_settings
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / ".env").write_text('WANDB_API_KEY=w1\nKAGGLE_API_TOKEN=k\nGITHUB_TOKEN=g h"x\n', encoding="utf-8")
+    r = write_run_env(get_settings(tmp_path), ("WANDB_API_KEY", "GITHUB_TOKEN", "WANDB_ENTITY"))
+    text = (tmp_path / ".secret" / "run.env").read_text()
+    assert r["keys"] == ["GITHUB_TOKEN", "WANDB_API_KEY"] and r["missing"] == ["WANDB_ENTITY"]
+    assert "KAGGLE" not in text and 'export GITHUB_TOKEN="g h\\"x"' in text
