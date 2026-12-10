@@ -8,6 +8,7 @@ from expro import state
 from expro.colab_plan import parse_spec
 
 STALL_MINUTES = 20        # no training progress for this long → STALLED
+HOLD_LIMIT_MINUTES = 30   # owner decision 2026-12-10: a crashed/stalled runtime is kept 30 min, then released
 OVERDUE_FACTOR = 1.2      # past expected end by 20 % → OVERDUE
 RUN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,80}$")
 PLATFORMS = {"colab", "kaggle", "server"}
@@ -188,8 +189,15 @@ def reconcile(live: dict | list, conn=None, stall_minutes: float = STALL_MINUTES
             since = run["hold_since"] or t
             rate = _rate(conn, run["spec"])
             burn = f"{rate * (t - since) / 3600:.1f} units so far" if rate is not None else "rate unknown"
-            flags.append({"flag": "HOLDING", "run_id": rid, "runtime": run["runtime"],
-                          "detail": f"kept after crash/stall for {(t - since) / 3600:.1f} h ({burn}); user must decide"})
+            held_min = (t - since) / 60
+            if held_min > HOLD_LIMIT_MINUTES:
+                flags.append({"flag": "HOLD_EXPIRED", "run_id": rid, "runtime": run["runtime"],
+                              "detail": f"held {held_min:.0f} min > {HOLD_LIMIT_MINUTES} min limit ({burn}): "
+                                        "confirm logs/checkpoints are on Drive, then delete the runtime"})
+            else:
+                flags.append({"flag": "HOLDING", "run_id": rid, "runtime": run["runtime"],
+                              "detail": f"kept after crash/stall for {held_min:.0f} of {HOLD_LIMIT_MINUTES} min ({burn}); "
+                                        "user may debug or release"})
         if _overdue(run, t):
             flags.append({"flag": "OVERDUE", "run_id": rid, "runtime": run["runtime"],
                           "detail": f"expected end {state.iso(run['expected_end'])}"})

@@ -173,6 +173,23 @@ def dataset_push(
 # ---------------------------------------------------------------------------
 
 
+def slug_from_ref(ref: str, url: str = "", fallback: str = "") -> str:
+    """owner/slug from a push response: ref comes as a URL path ("/code/owner/slug"), url as a full URL."""
+    for raw in (ref, url):
+        text = (raw or "").strip()
+        if not text:
+            continue
+        if "/code/" in text:
+            text = text.split("/code/", 1)[1]
+        text = text.strip("/")
+        if text.startswith("code/"):
+            text = text[len("code/"):]
+        parts = [p for p in text.split("/") if p]
+        if len(parts) >= 2:
+            return f"{parts[0]}/{parts[1]}"
+    return fallback
+
+
 def _title_slug(title: str) -> str:
     try:
         from slugify import slugify
@@ -259,11 +276,8 @@ def kernel_push(
             hint = " At most 2 GPU batch sessions run per account: wait for one to finish."
         return {"ok": False, "error": redact(str(error)) + hint, **base}
 
-    ref = (getattr(resp, "ref", "") or "").strip("/")
     url = getattr(resp, "url", "") or ""
-    real_slug = ref or kernel_slug
-    if "/code/" in url and not ref:
-        real_slug = url.split("/code/", 1)[1].strip("/")
+    real_slug = slug_from_ref(getattr(resp, "ref", "") or "", url, fallback=kernel_slug)
     invalid = {
         name: list(getattr(resp, name, []) or [])
         for name in (

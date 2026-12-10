@@ -148,8 +148,8 @@ def test_kernel_push_draft_is_real_kaggle_draft(tmp_path, monkeypatch):
     from expro import kaggle_ops
 
     calls = []
+    # The real API returns ref as a URL path (seen live on 2026-12-10).
     resp = _FakeResp(ref="/code/owner/real-slug", url="https://www.kaggle.com/code/owner/real-slug")
-    resp.ref = "owner/real-slug"
     monkeypatch.setattr(kaggle_ops, "build_api", lambda s: _fake_api(calls, resp))
     result = kaggle_ops.kernel_push(
         _settings(tmp_path, monkeypatch),
@@ -169,6 +169,16 @@ def test_kernel_push_draft_is_real_kaggle_draft(tmp_path, monkeypatch):
     assert result["requested_slug"] == "owner/requested"
     assert result["version_number"] == 3
     assert any("slug" in w for w in result["warnings"])  # title does not match requested slug
+
+
+def test_slug_from_ref_forms():
+    from expro.kaggle_ops import slug_from_ref
+
+    assert slug_from_ref("/code/namdtgk14/expro-color-smoke") == "namdtgk14/expro-color-smoke"
+    assert slug_from_ref("code/a/b") == "a/b"
+    assert slug_from_ref("a/b") == "a/b"
+    assert slug_from_ref("", "https://www.kaggle.com/code/a/b?scriptVersionId=1".split("?")[0]) == "a/b"
+    assert slug_from_ref("", "", fallback="x/y") == "x/y"
 
 
 def test_kernel_push_error_is_reported(tmp_path, monkeypatch):

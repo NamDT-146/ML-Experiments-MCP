@@ -105,6 +105,18 @@ def test_reconcile_running_vanished_stalled_holding(conn, monkeypatch):
     assert ("STALLED", "r-train-2") not in {(f["flag"], f.get("run_id")) for f in out["flags"]}
 
 
+def test_hold_expires_after_limit(conn, monkeypatch):
+    runs.register(run_id="hold-1", purpose="train", spec="A100", git_commit="abc1234", estimate_id="e",
+                  runtime="runtimes/h", status="running", conn=conn)
+    t0 = state.now()
+    runs.update("hold-1", {"status": "holding"}, conn=conn)
+    flags = runs.reconcile(_live("runtimes/h"), conn=conn)["flags"]
+    assert [f["flag"] for f in flags] == ["HOLDING"]
+    monkeypatch.setattr(state, "now", lambda: t0 + (runs.HOLD_LIMIT_MINUTES + 1) * 60)
+    flags = runs.reconcile(_live("runtimes/h"), conn=conn)["flags"]
+    assert [f["flag"] for f in flags] == ["HOLD_EXPIRED"]
+
+
 def test_balance_burn_estimate(conn, monkeypatch):
     t0 = state.now()
     colab_plan.balance_set(1000, conn=conn)
