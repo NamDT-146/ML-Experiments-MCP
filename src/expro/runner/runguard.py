@@ -70,7 +70,8 @@ def last_step(log_path: str, pattern: re.Pattern, tail_bytes: int = 65536) -> in
             text = fh.read().decode("utf-8", errors="replace")
     except FileNotFoundError:
         return None
-    steps = [int(m.group(1)) for m in pattern.finditer(text)]
+    # first non-empty group of each match (the default pattern has two alternatives)
+    steps = [int(next(g for g in m.groups() if g)) for m in pattern.finditer(text) if any(m.groups())]
     return steps[-1] if steps else None
 
 
@@ -134,7 +135,8 @@ def main(argv=None) -> int:
     p.add_argument("--workdir", default="", help="default /content/runs/<run-id>")
     p.add_argument("--ckpt-dir", default="", help="checkpoint folder to sync to <drive-dest>/ckpt")
     p.add_argument("--drive-dest", default="", help="rclone destination, e.g. gdrive:vla/runs/<run-id>")
-    p.add_argument("--step-regex", default=r"(?:step|Step|it)[\s=:#]+(\d+)")
+    p.add_argument("--step-regex", default=r"(?:[Ss]tep[\s=:#]+(\d+))|(?:\b(\d+)(?:\.\d+)?it/\d+(?:\.\d+)?it\b)",
+                   help="newest match = current step; default handles 'Step 120:' and tqdm '14.0it/300it' (openpi)")
     p.add_argument("--poll-s", type=float, default=30)
     p.add_argument("--sync-min", type=float, default=15)
     p.add_argument("--sync-timeout-s", type=float, default=3600)
