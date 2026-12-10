@@ -578,6 +578,32 @@ def run_list(active_only: bool = False, project: str = "", limit: int = 50) -> s
 
 @app.tool()
 @guarded
+def colab_push_file(connection_url: str, proxy_token: str, local_path: str, remote_path: str) -> str:
+    """Upload one small local file (script, config, key; max 20 MB) to an absolute path on a Colab runtime.
+    connection_url / proxy_token: connectionInfo from the colab MCP get_runtime (token lasts ~1 h).
+    Bytes go from disk to the runtime; contents are never returned."""
+    from expro.colab_push import push_file
+
+    return _json(push_file(connection_url, proxy_token, local_path, remote_path))
+
+
+@app.tool()
+@guarded
+def colab_push_drive_access(connection_url: str, proxy_token: str) -> str:
+    """Give a Colab runtime Drive access: build rclone.conf from the project's Drive sign-in
+    (python -m expro.drive_login) and upload it to /root/.config/rclone/rclone.conf.
+    Then on the runtime: install rclone and use remote 'gdrive:' (copy/sync, or mount with FUSE)."""
+    from expro.colab_push import push_file, write_rclone_conf
+
+    settings = get_settings()
+    made = write_rclone_conf(settings)
+    if not made.get("ok"):
+        return _json(made)
+    return _json(push_file(connection_url, proxy_token, made["path"], "/root/.config/rclone/rclone.conf"))
+
+
+@app.tool()
+@guarded
 def runs_reconcile(live_runtimes_json: str, stall_minutes: float = 20) -> str:
     """
     Stale-run check. Pass the colab MCP list_runtimes output (connection tokens are dropped, never stored).
