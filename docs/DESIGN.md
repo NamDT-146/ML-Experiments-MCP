@@ -1,3 +1,5 @@
+> **Partly outdated** since the rename to expro (2026-12-10): tool names, settings and Kaggle behaviour changed. [README](../README.md) and [AGENTS.md](../AGENTS.md) are current.
+
 # Design
 
 This replaces the credential table in the original DESIGN sketch. Product intent remains [VISION.md](VISION.md).
@@ -7,7 +9,7 @@ This replaces the credential table in the original DESIGN sketch. Product intent
 Client–host–server over **stdio**.
 
 - **Host:** Cursor agent. Asks the user, writes kernel scripts, calls tools.
-- **Server:** `python -m aiaun_mcp` on WSL via official PyPI **`mcp`** ≥ 2.1 (`MCPServer` stdio). Requires **Python ≥ 3.10**. Install order: `ssemi` → conda `base` → `uv` / conda env `aiaun` ([scripts/install_wsl.sh](../scripts/install_wsl.sh)).
+- **Server:** `python -m expro` on WSL via official PyPI **`mcp`** ≥ 2.1 (`MCPServer` stdio). Requires **Python ≥ 3.10**. Install order: `ssemi` → conda `base` → `uv` / conda env `aiaun` ([scripts/install_wsl.sh](../scripts/install_wsl.sh)).
 - **Compute:** Kaggle kernels. Data from Kaggle Datasets; code from GitHub clone or an existing code dataset; metrics to W&B via User Secrets.
 
 Google Drive is optional artifact storage (personal service account). There is no Drive org in this phase.

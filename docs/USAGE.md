@@ -1,3 +1,5 @@
+> **Partly outdated** since the rename to expro (2026-12-10): tool names, settings and Kaggle behaviour changed. [README](../README.md) and [AGENTS.md](../AGENTS.md) are current.
+
 # Usage
 
 Example user prompt:
@@ -101,5 +103,5 @@ After `kaggle_kernel_push` / `kaggle_kernel_status`, the JSON includes a `tracki
 
 Or call `experiment_tracking_links`.
 
-Local helper: `python -c "from aiaun_mcp.templates import resnet50_smoke_script; print(resnet50_smoke_script(dataset_slug='namdtgk14/aiaun-synthetic-color-cls')[:200])"`
+Local helper: `python -c "from expro.templates import resnet50_smoke_script; print(resnet50_smoke_script(dataset_slug='namdtgk14/aiaun-synthetic-color-cls')[:200])"`
 

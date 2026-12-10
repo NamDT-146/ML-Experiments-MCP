@@ -1,9 +1,11 @@
+> **Partly outdated** since the rename to expro (2026-12-10): tool names, settings and Kaggle behaviour changed. [README](../README.md) and [AGENTS.md](../AGENTS.md) are current.
+
 # Implementation
 
 ## Layout
 
 ```
-src/aiaun_mcp/
+src/expro/
   config.py       # .env, owner mode, redact, Settings
   experiment.py   # missing-field resolver
   fsutil.py       # inspect dir, metadata JSON
@@ -17,7 +19,7 @@ tests/unit|migration|acceptance
 fixtures/synthetic_color_cls/   # generated
 ```
 
-Install: `bash scripts/install_wsl.sh` (writes `.aiaun-python`). Entry: `python -m aiaun_mcp` using that interpreter.
+Install: `bash scripts/install_wsl.sh` (writes `.aiaun-python`). Entry: `python -m expro` using that interpreter.
 
 The MCP stdio server uses official **`mcp.server.mcpserver.MCPServer`** (`mcp` ≥ 2.1). Do not drop this dependency.
 

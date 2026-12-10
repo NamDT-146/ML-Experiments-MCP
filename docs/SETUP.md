@@ -1,3 +1,5 @@
+> **Partly outdated** since the rename to expro (2026-12-10): tool names, settings and Kaggle behaviour changed. [README](../README.md) and [AGENTS.md](../AGENTS.md) are current.
+
 # Setup
 
 Work in **WSL** at `/mnt/h/Dev/Lab/AiAuN`. The official **`mcp`** package requires **Python ≥ 3.10** (`ssemi` may be 3.8 — then skip it).
@@ -17,7 +19,7 @@ source "$HOME/miniconda3/etc/profile.d/conda.sh"
 cd /mnt/h/Dev/Lab/AiAuN
 bash scripts/install_wsl.sh
 # order: conda ssemi → conda base → system 3.10+ → uv .venv → new conda env `aiaun`
-python -m aiaun_mcp.synthetic
+python -m expro.synthetic
 bash scripts/run_tests.sh   # offline, then live if AIAUN_LIVE_TEST=1 inside the script
 ```
 
@@ -71,7 +73,7 @@ The kernel loads the JSON in memory (`from_service_account_info`) and uploads `/
 
 **SSH MCP backup (still no UI):** after the kernel finishes, `kaggle_kernel_output_to_drive` pulls Kaggle Output with the Kaggle API key and uploads small files with the same SA. Copy `.env` + `.secret/*.json` onto the server; do not run a browser login.
 
-Optional OAuth (`python -m aiaun_mcp.drive_login --mode tunnel`) is only a fallback if you cannot use a Shared Drive.
+Optional OAuth (`python -m expro.drive_login --mode tunnel`) is only a fallback if you cannot use a Shared Drive.
 
 Org later: `AIAUN_OWNER_MODE=org` plus `KAGGLE_ORG`, `GITHUB_ORG`, `WANDB_TEAM`.
 
@@ -81,7 +83,7 @@ In a Kaggle notebook: Add-ons → Secrets → add `GITHUB_TOKEN` and `WANDB_API_
 
 ## Add to Cursor agents
 
-1. This repo ships [`.cursor/mcp.json`](../.cursor/mcp.json): `.venv/Scripts/python.exe` → [`scripts/mcp_wsl_trampoline.py`](../scripts/mcp_wsl_trampoline.py) → WSL `python -m aiaun_mcp`.
+1. This repo ships [`.cursor/mcp.json`](../.cursor/mcp.json): `.venv/Scripts/python.exe` → [`scripts/mcp_wsl_trampoline.py`](../scripts/mcp_wsl_trampoline.py) → WSL `python -m expro`.
 2. Cursor Settings → **MCP** → confirm server **aiaun** is enabled. Restart Cursor if tools do not appear.
 3. Agent instructions: [AGENTS.md](../AGENTS.md) and [`.cursor/rules/aiaun-mcp.mdc`](../.cursor/rules/aiaun-mcp.mdc) (ask-first, no secret embedding).
 
