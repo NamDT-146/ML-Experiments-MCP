@@ -82,16 +82,32 @@ def write_json(path: str, data: dict) -> None:
     os.replace(tmp, path)  # atomic
 
 
+def ensure_rclone() -> bool:
+    """Install the rclone binary if missing (a run that cannot sync must not lose its results)."""
+    if shutil.which("rclone"):
+        return True
+    log("rclone missing: installing it")
+    r = subprocess.run(
+        "cd /tmp && curl -fsSL -o rclone.zip https://downloads.rclone.org/rclone-current-linux-amd64.zip"
+        " && unzip -q -o rclone.zip && install -m 755 rclone-*-linux-amd64/rclone /usr/local/bin/rclone",
+        shell=True, capture_output=True, text=True, timeout=300,
+    )
+    if r.returncode != 0:
+        log(f"rclone install FAILED: {r.stderr.strip()[-200:]}")
+    return bool(shutil.which("rclone"))
+
+
 def rclone_ready() -> bool:
     conf = os.path.expanduser("~/.config/rclone/rclone.conf")
-    return bool(shutil.which("rclone")) and os.path.isfile(conf)
+    return os.path.isfile(conf) and ensure_rclone()
 
 
 def sync(args, reason: str) -> str:
     if not args.drive_dest:
         return "no --drive-dest"
     if not rclone_ready():
-        return "rclone not configured (skipped)"
+        log(f"sync ({reason}) SKIPPED: rclone or ~/.config/rclone/rclone.conf missing")
+        return "FAILED: rclone not configured"
     srcs = [(args.workdir, "")]  # train.log, state.json, runguard.out
     if args.ckpt_dir and os.path.isdir(args.ckpt_dir):
         srcs.append((args.ckpt_dir, "ckpt"))
@@ -112,6 +128,12 @@ def sync(args, reason: str) -> str:
             results.append(f"{sub or 'workdir'}:timeout")
     log(f"sync ({reason}): {' '.join(results)}")
     return " ".join(results)
+
+
+def sync_ok(result: str) -> bool:
+    """True when every synced part reported ok (e.g. 'workdir:ok ckpt:ok')."""
+    parts = result.split()
+    return bool(parts) and all(p.endswith(":ok") for p in parts)
 
 
 def release(dry: bool) -> str:
@@ -232,7 +254,17 @@ def main(argv=None) -> int:
 
     state.update(status=f"{outcome}-released" if not args.no_release else outcome, released_utc=utc())
     write_json(state_path, state)
-    sync(args, "before release")
+    final = sync(args, "before release")
+    if args.drive_dest and not sync_ok(final):
+        log(f"NOT releasing: results did not reach Drive ({final}); hold {args.hold_min} min for rescue")
+        state.update(status="holding-unsynced", notes=state["notes"] + [f"final sync failed: {final}"])
+        write_json(state_path, state)
+        deadline = time.time() + args.hold_min * 60
+        while time.time() < deadline and not os.path.exists(stop_path):
+            time.sleep(min(30, args.poll_s))
+            final = sync(args, "retry")
+            if sync_ok(final):
+                break
     msg = release(args.no_release)
     log(msg)
     return 0
