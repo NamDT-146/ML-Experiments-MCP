@@ -127,6 +127,7 @@ def estimate(workload: dict, candidates: list[str] | None = None, conn=None) -> 
     rates = {r["spec"]: dict(r) for r in conn.execute("SELECT * FROM rates").fetchall()}
     sps = {parse_spec(k): float(v) for k, v in (workload.get("seconds_per_step") or {}).items()}
     need = float(workload.get("vram_gb") or 0)
+    ram_need = float(workload.get("ram_gb") or 0)
     steps = int(workload.get("steps") or 0)
     overhead = float(workload.get("fixed_overhead_s") or 0) + \
         float(workload.get("checkpoints") or 0) * float(workload.get("checkpoint_s") or 0)
@@ -139,8 +140,12 @@ def estimate(workload: dict, candidates: list[str] | None = None, conn=None) -> 
         r = rates.get(key, {"spec": key, "cu_per_hour": None, "vram_gb": None, "rate_source": "", "vram_source": ""})
         vram = r.get("vram_gb")
         row = {"spec": key, "vram_gb": vram, "vram_source": r.get("vram_source"),
+               "ram_gb": r.get("ram_gb"), "ram_source": r.get("ram_source"),
                "cu_per_hour": r.get("cu_per_hour"), "rate_source": r.get("rate_source")}
-        if need and vram is not None and vram > 0 and need > vram * VRAM_MARGIN:
+        ram = r.get("ram_gb")
+        if ram_need and ram is not None and ram_need > ram * VRAM_MARGIN:
+            row["status"] = "does_not_fit_ram"
+        elif need and vram is not None and vram > 0 and need > vram * VRAM_MARGIN:
             row["status"] = "does_not_fit"
         elif need and (vram is None or vram == 0) and key.startswith(("GPU", "TPU")):
             row["status"] = "vram_unknown"
@@ -158,6 +163,8 @@ def estimate(workload: dict, candidates: list[str] | None = None, conn=None) -> 
                        units_per_1k_steps=round(1000 * sps[key] / 3600 * r["cu_per_hour"], 2))
             if balance_now:
                 row["pct_of_balance"] = round(100 * units / balance_now, 1)
+            if ram_need and ram is None:
+                row["warning"] = f"host RAM of {key} not measured yet; run needs ~{ram_need} GB"
             if hours > RESUME_PLAN_HOURS:
                 row["warning"] = f"{hours:.1f} h exceeds {RESUME_PLAN_HOURS:.0f} h: Pro+ stops at {PRO_PLUS_MAX_HOURS:.0f} h, so plan checkpoint + resume."
         rows.append(row)
@@ -183,16 +190,17 @@ def render_report(est: dict) -> str:
     w = est["workload"]
     lines = [
         f"**Pre-run report: {w.get('name', 'run')}** ({w.get('purpose', '?')})",
-        f"- Needs ~{w.get('vram_gb', '?')} GB per device (source: {w.get('vram_source', 'not given')}); "
+        f"- Needs ~{w.get('vram_gb', '?')} GB per device (source: {w.get('vram_source', 'not given')}), "
+        f"~{w.get('ram_gb', '?')} GB host RAM (source: {w.get('ram_source', 'not given')}); "
         f"{w.get('steps', '?')} steps; fixed overhead {w.get('fixed_overhead_s', 0)} s"
         + (f" + {w.get('checkpoints')} checkpoint saves × {w.get('checkpoint_s')} s" if w.get("checkpoints") else ""),
         "",
-        "| Runtime | Memory | Units/h | Hours | Units | % of balance | Status |",
-        "|---|---|---|---|---|---|---|",
+        "| Runtime | Device mem | Host RAM | Units/h | Hours | Units | % of balance | Status |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for r in est["candidates"]:
         lines.append(
-            f"| {r['spec']} | {r.get('vram_gb', '?')} GB | {r.get('cu_per_hour') if r.get('cu_per_hour') is not None else '?'} "
+            f"| {r['spec']} | {r.get('vram_gb', '?')} GB | {r.get('ram_gb') if r.get('ram_gb') is not None else '?'} GB | {r.get('cu_per_hour') if r.get('cu_per_hour') is not None else '?'} "
             f"| {r.get('hours', '–')} | {r.get('units', '–')} | {r.get('pct_of_balance', '–')} | {r['status']} |"
         )
     bal = est["balance"]

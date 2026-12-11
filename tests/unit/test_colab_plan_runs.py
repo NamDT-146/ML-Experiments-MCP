@@ -136,3 +136,26 @@ def test_alerts_cli_hook_output(conn, capsys):
     assert main(["alerts", "--hook"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert "HOLDING" in payload["hookSpecificOutput"]["additionalContext"]
+
+
+def test_estimate_checks_host_ram(conn):
+    est = colab_plan.estimate({"name": "ram", "vram_gb": 3, "ram_gb": 10, "steps": 100,
+                               "seconds_per_step": {"T4": 1.0, "T4 HIGHMEM": 1.0}}, ["T4", "T4 HIGHMEM"], conn=conn)
+    by = {r["spec"]: r for r in est["candidates"]}
+    assert by["GPU:T4:STANDARD"]["status"] == "does_not_fit_ram"      # 10 GB > 9.2 GB limit
+    assert by["GPU:T4:HIGHMEM"]["status"] == "ok"
+    assert "not measured" in by["GPU:T4:HIGHMEM"]["warning"]
+    assert "Host RAM" in est["report_md"]
+
+
+def test_old_db_gets_ram_columns(tmp_path, monkeypatch):
+    import sqlite3
+    monkeypatch.setenv("EXPRO_HOME", str(tmp_path / "old"))
+    (tmp_path / "old").mkdir()
+    db = sqlite3.connect(str(tmp_path / "old" / "state.db"))
+    db.execute("CREATE TABLE rates (spec TEXT PRIMARY KEY, cu_per_hour REAL, vram_gb REAL, rate_source TEXT NOT NULL DEFAULT '', vram_source TEXT NOT NULL DEFAULT '', as_of TEXT NOT NULL DEFAULT '')")
+    db.execute("INSERT INTO rates(spec, cu_per_hour, vram_gb) VALUES ('GPU:T4:STANDARD', 1.2, 15.0)")
+    db.commit(); db.close()
+    c = state.connect()
+    row = c.execute("SELECT ram_gb FROM rates WHERE spec='GPU:T4:STANDARD'").fetchone()
+    assert row["ram_gb"] == 9.2

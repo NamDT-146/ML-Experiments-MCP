@@ -55,7 +55,9 @@ CREATE TABLE IF NOT EXISTS rates (
     vram_gb REAL,
     rate_source TEXT NOT NULL DEFAULT '',
     vram_source TEXT NOT NULL DEFAULT '',
-    as_of TEXT NOT NULL DEFAULT ''
+    as_of TEXT NOT NULL DEFAULT '',
+    ram_gb REAL,                               -- host RAM usable by our processes
+    ram_source TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS balance (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,8 +102,17 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     _seed_rates(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(rates)")}
+    if "ram_gb" not in cols:
+        conn.execute("ALTER TABLE rates ADD COLUMN ram_gb REAL")
+    if "ram_source" not in cols:
+        conn.execute("ALTER TABLE rates ADD COLUMN ram_source TEXT NOT NULL DEFAULT ''")
 
 
 def _seed_rates(conn: sqlite3.Connection) -> None:
@@ -114,6 +125,9 @@ def _seed_rates(conn: sqlite3.Connection) -> None:
             (row["spec"], row.get("cu_per_hour"), row.get("vram_gb"), row.get("rate_source", ""),
              row.get("vram_source", ""), row.get("as_of", data.get("as_of", ""))),
         )
+        if row.get("ram_gb") is not None:  # fill RAM where not yet known
+            conn.execute("UPDATE rates SET ram_gb=?, ram_source=? WHERE spec=? AND ram_gb IS NULL",
+                         (row["ram_gb"], row.get("ram_source", ""), row["spec"]))
     conn.commit()
 
 
