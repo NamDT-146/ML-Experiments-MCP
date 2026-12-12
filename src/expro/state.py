@@ -1,4 +1,5 @@
-"""Account-wide state in SQLite (<EXPRO_HOME>/state.db): run registry, Colab rates, balance ledger.
+"""Account-wide state in SQLite (<EXPRO_HOME>/state.db): run registry, Colab rates, balance ledger,
+agent-chat cursors and run requests.
 
 SQLite rather than JSON files: several Claude Code sessions mean several expro
 processes writing at once, and SQLite handles that (WAL + busy timeout).
@@ -69,6 +70,32 @@ CREATE TABLE IF NOT EXISTS estimates (
     estimate_id TEXT PRIMARY KEY,
     at REAL NOT NULL,
     payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_cursor (
+    channel_id TEXT PRIMARY KEY,               -- Discord channel or thread id
+    last_id TEXT NOT NULL DEFAULT '0',         -- newest message id already delivered
+    updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_requests (
+    request_id TEXT PRIMARY KEY,               -- r-<project>-<hex>, from the run.request envelope
+    thread_id TEXT NOT NULL DEFAULT '',        -- = the request message id (thread started from it)
+    side TEXT NOT NULL DEFAULT '',             -- mine (I asked) | queue (runner received it)
+    requester_id TEXT NOT NULL DEFAULT '',     -- Discord bot id of the requester
+    requester TEXT NOT NULL DEFAULT '',
+    project TEXT NOT NULL DEFAULT '',
+    repo TEXT NOT NULL DEFAULT '',
+    branch TEXT NOT NULL DEFAULT '',
+    git_commit TEXT NOT NULL DEFAULT '',
+    spec_path TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'requested',
+    allowed INTEGER,                           -- runner: requester on the allow-list for this project
+    report_message_id TEXT NOT NULL DEFAULT '',
+    approved_via TEXT NOT NULL DEFAULT '',     -- terminal | reaction
+    run_id TEXT NOT NULL DEFAULT '',
+    last_type TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
 );
 """
 

@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "expro-mcp"
-version = "0.2.0"
-description = "expro: local-light MCP for Kaggle and Colab experiments (W&B, Google Drive)"
+version = "0.3.0"
+description = "expro: local-light MCP for Kaggle and Colab experiments (W&B, Google Drive) and agent-to-agent run requests over Discord"
 requires-python = ">=3.10"
 dependencies = [
   "mcp>=2.1.0",
   "kaggle>=2.2.5",
   "six",  # kaggle 2.2.5 imports six without declaring it
   "python-dotenv>=1.0.0",
+  "pyyaml>=6.0",  # run specs (agent chat)
   "google-api-python-client>=2.100.0",
   "google-auth>=2.23.0",
   "google-auth-oauthlib>=1.2.0",
@@ -30,7 +31,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-  "live: hits Kaggle/Drive network; requires EXPRO_LIVE_TEST=1",
+  "live: hits Kaggle/Drive/Discord network; requires EXPRO_LIVE_TEST=1",
 ]
 pythonpath = ["src"]
 
