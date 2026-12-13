@@ -384,7 +384,7 @@ class Chat:
                     files = self._git("ls-tree", "-r", "--name-only", row["git_commit"]).splitlines()
                     if spec.get("entry") not in files:
                         errors.append(f"entry {spec.get('entry')} not in the commit")
-                    if spec.get("env") and not any(f.startswith(f"envs/{spec['env']}/") for f in files):
+                    if spec.get("env") not in (None, "", "none") and not any(f.startswith(f"envs/{spec['env']}/") for f in files):
                         errors.append(f"envs/{spec.get('env')}/ not in the commit")
                     errors += spec_info.get("errors", [])
                     spec_info["spec"] = spec

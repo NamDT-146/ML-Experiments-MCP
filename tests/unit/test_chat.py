@@ -151,6 +151,8 @@ def test_run_spec_validation():
     r = run_spec.validate(bad, path="projects/other/runs/x.yaml")
     joined = " ".join(r["errors"])
     assert not r["ok"] and "resume" in joined and "inside the repo" in joined and "projects/manip3d/runs" in joined
+    none = run_spec.validate(run_spec.load(SPEC.replace("env: openpi ", "env: none ")), repo_root=Path("/nonexistent"))
+    assert not any("env" in e for e in none["errors"]), none["errors"]  # `none` = system Python, no envs/ folder
     leak = run_spec.validate(run_spec.load(SPEC + "notes: hf_" + "a" * 30 + "\n"))
     assert any("secret" in e for e in leak["errors"])
 

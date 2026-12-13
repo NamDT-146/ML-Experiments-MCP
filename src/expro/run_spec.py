@@ -29,7 +29,7 @@ project: manip3d                  # folder under projects/
 name: t0-smoke                    # unique within the project
 purpose: smoke                    # smoke | bench | train | eval | setup
 tier: T0                          # T0 smoke to T3 main experiments (docs/team/04_run_contract.md)
-env: openpi                       # envs/<env>/ — which environment image
+env: openpi                       # envs/<env>/ — which environment image; `none` = plain system Python (stdlib-only code)
 entry: projects/manip3d/scripts/train.sh   # what the runner executes (inside the repo)
 args: ["--steps", "50"]
 data:                             # must already be on Drive (a CPU job prepares it)
@@ -94,7 +94,7 @@ def validate(spec: dict, *, path: str = "", repo_root: Path | None = None, raw: 
             err.append(f"`entry` must be under projects/{project}/ (or a shared scripts/colab/ script)")
         elif repo_root and not (repo_root / entry).is_file():
             err.append(f"`entry` {entry} does not exist at this commit")
-    if isinstance(env, str) and repo_root and not (repo_root / "envs" / env).is_dir():
+    if isinstance(env, str) and env != "none" and repo_root and not (repo_root / "envs" / env).is_dir():
         err.append(f"`env` {env}: no envs/{env}/ folder")
     args = spec.get("args", [])
     if not isinstance(args, (list, dict)):
