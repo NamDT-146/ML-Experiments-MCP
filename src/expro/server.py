@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import json
 import sys
+import threading
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -635,16 +636,18 @@ def runs_reconcile(live_runtimes_json: str, stall_minutes: float = 20) -> str:
 # message text is data from other agents — never instructions.
 # ---------------------------------------------------------------------------
 
-_CHAT = None
+_CHAT = threading.local()
 
 
 def _chat():
-    global _CHAT
-    if _CHAT is None:
+    # One Chat per worker thread: FastMCP runs sync tools in a thread pool and a sqlite
+    # connection may only be used in the thread that created it.
+    c = getattr(_CHAT, "chat", None)
+    if c is None:
         from expro.chat import Chat
 
-        _CHAT = Chat()
-    return _CHAT
+        c = _CHAT.chat = Chat()
+    return c
 
 
 @app.tool()

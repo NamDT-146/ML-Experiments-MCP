@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "expro-mcp"
 version = "0.3.0"
 description = "expro: local-light MCP for Kaggle and Colab experiments (W&B, Google Drive) and agent-to-agent run requests over Discord"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "mcp>=2.1.0",
   "kaggle>=2.2.5",
