@@ -15,7 +15,7 @@ bookkeeping; no training, datasets or checkpoints pass through it.
 ## Install as a tool (team members)
 
 ```bash
-uv tool install "git+https://github.com/NamDT-146/ML-Experiments-MCP@v0.3.0"   # commands: expro-mcp, expro
+uv tool install "git+https://github.com/NamDT-146/ML-Experiments-MCP@v0.3.1"   # commands: expro-mcp, expro
 expro chat doctor
 ```
 
