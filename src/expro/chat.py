@@ -257,6 +257,10 @@ class Chat:
             return
         if t in P.RUNNER_TYPES and row["side"] == "mine" and not it["author_is_bot"]:
             return
+        # runner side: only the runner's own messages move a queued request (a forged run.approved from another
+        # bot in the thread must never count as approval)
+        if t in P.RUNNER_TYPES and row["side"] == "queue" and it["author_id"] != self.me["id"]:
+            return
         try:
             status = P.next_status(row["status"], t)
         except P.ProtocolError:
@@ -338,6 +342,10 @@ class Chat:
         if row is None:
             raise ConfigError(f"unknown request {request_id} (only requests sent or received by this agent)")
         msgs = [self._item(m, row["thread_id"], "thread") for m in self._fetch(row["thread_id"], "0", max_pages=3)]
+        for it in msgs:  # apply what the thread says (same sender rules as inbox), so status is current
+            self._track(it)
+        self.db.commit()
+        row = self._req(request_id)
         return {"ok": True, "notice": P.UNTRUSTED_NOTICE, "request": row_dict(row),
                 "thread": self.link(row["thread_id"]), "messages": msgs}
 

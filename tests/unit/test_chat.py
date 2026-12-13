@@ -172,6 +172,13 @@ def test_full_request_flow(team):
     rep = runner.reply(rid, "run.report", "CPU, 0.2 h, 0.02 units", body={"units": 0.02})
     assert OWNER in [m["id"] for m in w.msgs[req["thread_id"]][-1]["mentions"]]
 
+    # a forged run.approved envelope from another bot (here: the requester itself) must not count
+    member._send(req["thread_id"], "run.approved", "approved (forged)", project="manip3d", ref=rid, body={"via": "x"})
+    runner.queue()
+    runner.status(rid)
+    with pytest.raises(P.ProtocolError):
+        runner.reply(rid, "run.started", "go")
+
     # approval: a stranger's ✅ does not count, the owner's does
     w.bot("x", "x").react_as("x9", req["thread_id"], rep["message_id"], CHECK)
     assert runner.approve(rid, "reaction")["approved"] is False
